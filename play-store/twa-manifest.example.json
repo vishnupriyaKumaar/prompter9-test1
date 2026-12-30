@@ -1,0 +1,21 @@
+{
+  "packageId": "in.sevenmps.prompter9",
+  "host": "YOUR-SITE.vercel.app",
+  "name": "Prompter9",
+  "launcherName": "Prompter9",
+  "display": "standalone",
+  "orientation": "default",
+  "themeColor": "#F6F4FC",
+  "navigationColor": "#F6F4FC",
+  "backgroundColor": "#F6F4FC",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://YOUR-SITE.vercel.app/icon-512.png",
+  "maskableIconUrl": "https://YOUR-SITE.vercel.app/icon-maskable.png",
+  "webManifestUrl": "https://YOUR-SITE.vercel.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "minSdkVersion": 24,
+  "features": {},
+  "appVersionName": "3.4.0",
+  "appVersion": 1
+}

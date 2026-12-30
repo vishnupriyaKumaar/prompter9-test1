@@ -1,0 +1,15 @@
+node_modules
+dist
+.env.local
+.vercel
+.firebase
+*.log
+
+# Speech service
+speech-service/.env
+speech-service/.venv
+__pycache__/
+.pytest_cache/
+
+# On-device speech engine, made on install (scripts/sherpa-copy.mjs)
+public/sherpa/

@@ -1,0 +1,4 @@
+# Use the original OpenAI Whisper (the whisper-main project) instead of Faster-Whisper.
+# Set WHISPER_ENGINE=openai. It needs PyTorch, more memory, and ffmpeg on the machine.
+-r requirements.txt
+openai-whisper
