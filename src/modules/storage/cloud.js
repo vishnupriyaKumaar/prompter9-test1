@@ -2,6 +2,7 @@
 // The user only types an email, password and phone number; the same email and password then
 // open the same account anywhere. Each account's data is reached only with its own session.
 import { useSyncExternalStore } from 'react';
+import { endTour, startTour } from './tour.js';
 
 const KEY = 'prompter9-cloud-session';
 const API = '/api/cloud';
@@ -17,6 +18,7 @@ function load() {
 let snapshot = load();
 function remember(next) {
   snapshot = next;
+  if (!next) endTour(); // logged out: the new-account tips are over
   try {
     if (next) localStorage.setItem(KEY, JSON.stringify(next));
     else localStorage.removeItem(KEY);
@@ -61,16 +63,20 @@ async function call(body, { auth = true } = {}) {
   return out;
 }
 
-const keep = (r) => {
+const keep = (r, isNew = false) => {
+  if (isNew) startTour(r.uid); // only a brand-new account gets the first-time tips
   remember({ token: r.token, uid: r.uid, email: r.email, name: r.name });
   return snapshot;
 };
-export const createCloud = async (username, email, password, phone) => keep(await call({ action: 'create', username, email, password, phone }, { auth: false }));
+export const createCloud = async (username, email, password, phone) => keep(await call({ action: 'create', username, email, password, phone }, { auth: false }), true);
 export const signInCloud = async (email, password) => keep(await call({ action: 'signin', email, password }, { auth: false }));
 /** Starts "Continue with Google": the page goes to Google and comes back signed in (api/google.js). */
 export const continueWithGoogle = () => location.assign('/api/google');
 /** The note Google's return brings becomes this device's session. */
-export const googleHandoff = async (note) => keep(await call({ action: 'handoff', note }, { auth: false }));
+export const googleHandoff = async (note) => {
+  const r = await call({ action: 'handoff', note }, { auth: false });
+  return keep(r, r.isNew === true);
+};
 export const checkCloud = (email, phone) => call({ action: 'verify', email, phone }, { auth: false });
 export const resetCloud = (note, password) => call({ action: 'reset', note, password }, { auth: false });
 

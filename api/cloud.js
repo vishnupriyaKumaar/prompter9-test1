@@ -158,13 +158,14 @@ export default async function handler(req, res) {
     }
 
     // After "Continue with Google" (api/google.js): a two-minute note becomes a session.
+    // `isNew` tells the app this account was just made, so it shows the first-time tips.
     if (action === 'handoff') {
       if (tooMany(req, 'cloud:handoff', { limit: 20, perSeconds: 300 })) throw fail(429, 'Too many tries. Wait 5 minutes and try again.');
       const note = await unseal(body.note);
       if (!note?.g) throw fail(400, 'This Google sign-in ran out. Press Continue with Google again.');
       const acc = (await readFile(accountPath(note.e)))?.data;
       if (!acc || acc.v !== note.v) throw fail(400, 'This Google sign-in ran out. Press Continue with Google again.');
-      return res.status(200).json(await reply(acc));
+      return res.status(200).json({ ...(await reply(acc)), isNew: note.n === 1 });
     }
 
     if (action === 'verify') {

@@ -77,7 +77,7 @@ async function accountFor(claims) {
   const fresh = { key, uid: `u${randomBytes(12).toString('hex')}`, email, name, v: 1, createdAt: Date.now(), google: claims.sub };
   try {
     await writeFile(accountPath(key), fresh, { create: true });
-    return fresh;
+    return { ...fresh, isNew: true };
   } catch (error) {
     if (!error.clash) throw error;
   }
@@ -144,7 +144,7 @@ export default async function handler(req, res) {
     if (!saved?.s || !same(form.state || '', saved.s)) return fail('This Google sign-in ran out. Press Continue with Google again.');
     const claims = await checkToken(form.id_token, { client, nonce: saved.n });
     const acc = await accountFor(claims);
-    const note = await seal({ g: 1, e: acc.key, v: acc.v, x: Date.now() + NOTE_SECONDS * 1000 });
+    const note = await seal({ g: 1, n: acc.isNew ? 1 : 0, e: acc.key, v: acc.v, x: Date.now() + NOTE_SECONDS * 1000 });
     return back(res, `/#/?google=${encodeURIComponent(note)}`);
   } catch (error) {
     console.warn('[google]', callerOf(req), error.message);

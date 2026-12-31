@@ -4,6 +4,7 @@
 // When Firebase is set up (VITE_FIREBASE_ settings), the login page uses Firebase instead,
 // and accounts then work across devices.
 import { useSyncExternalStore } from 'react';
+import { endTour, startTour } from './tour.js';
 
 const KEY = 'prompter9-accounts';
 const ROUNDS = 150000;
@@ -76,6 +77,7 @@ export async function createLocal(username, email, password, phone) {
     phoneHash: await hash(digits(phone), phoneSalt),
     created: Date.now(),
   };
+  startTour(`local:${mail}`); // only a brand-new account gets the first-time tips
   save({ users: { ...data.users, [mail]: user }, session: mail });
   return toUser();
 }
@@ -111,5 +113,6 @@ export async function resetLocal(note, password) {
 }
 
 export function signOutLocal() {
+  endTour();
   save({ ...data, session: null });
 }

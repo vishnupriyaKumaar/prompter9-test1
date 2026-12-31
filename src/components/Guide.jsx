@@ -1,11 +1,13 @@
 // Friendly tips that walk people through each part of the app.
 // Each page has a few tips, each pointing at one thing on screen with a soft spotlight.
-// By default they appear the first time a page is opened; people can ask to see them every
-// time (the checkbox on the tip, or Settings › Tips), or switch them off.
+// By default they appear only for an account that was just created, once on each page. With
+// Settings › Tips and guidance › "Show tips every time" on, they appear every time.
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Lightbulb, X } from 'lucide-react';
 import { useApp } from '../state/app.jsx';
+import { currentOwner } from '../modules/storage/db.js';
+import { tourSeen, tourWants } from '../modules/storage/tour.js';
 
 export const TIPS = {
   frame9: [
@@ -44,19 +46,21 @@ const rectOf = (id) => {
 };
 
 export default function Guide({ page }) {
-  const { settings, updateSettings } = useApp();
+  const { settings } = useApp();
   const tips = TIPS[page] || [];
   const mode = settings.guide || 'first';
-  const seen = settings.guideSeen?.[page];
   const [step, setStep] = useState(-1);
   const [box, setBox] = useState(null);
 
   useEffect(() => {
     setStep(-1);
-    if (!tips.length || mode === 'off' || (mode === 'first' && seen)) return undefined;
-    const t = setTimeout(() => setStep(0), 900);
+    if (!tips.length || mode === 'off') return undefined;
+    // "Show tips every time" on: always. Off: only for an account that was just created.
+    const t = setTimeout(() => {
+      if (mode === 'always' || tourWants(currentOwner(), page)) setStep(0);
+    }, 900);
     return () => clearTimeout(t);
-  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tip = step >= 0 ? tips[step] : null;
   const place = useCallback(() => setBox(tip ? rectOf(tip.target) : null), [tip]);
@@ -76,7 +80,7 @@ export default function Guide({ page }) {
 
   const done = () => {
     setStep(-1);
-    updateSettings('guideSeen', { [page]: true });
+    tourSeen(currentOwner(), page);
   };
   if (!tip) return null;
   const last = step === tips.length - 1;
