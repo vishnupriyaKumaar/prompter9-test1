@@ -24,10 +24,10 @@ const DEFAULTS = {
   guideSeen: {},
   whisper: 'auto', // 'auto': check every word with Whisper after each take when the site has it; 'off'
   frame9: { log: [] }, // [[takeId, time, score out of 9], …]: the daily Frame9 history
-  ui: 3,
+  ui: 4,
 };
-// Version 3 of the app opens in the new light look, once; after that the user's own choice stays.
-const upgrade = (s) => (s && s.ui !== 3 ? { ...s, ui: 3, themeColor: DEFAULT_BG, background: false } : s);
+// Version 4 of the app opens on the new aqua background, once; after that the user's own choice stays.
+const upgrade = (s) => (s && s.ui !== 4 ? { ...s, ui: 4, themeColor: DEFAULT_BG, background: s.ui === 3 ? s.background : false } : s);
 const merge = (raw) => {
   const s = upgrade(raw);
   return { ...DEFAULTS, ...s, look: { ...s?.look }, camera: { ...DEFAULTS.camera, ...s?.camera }, voice: { ...DEFAULTS.voice, ...s?.voice } };

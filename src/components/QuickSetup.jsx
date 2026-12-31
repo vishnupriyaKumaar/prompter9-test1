@@ -1,10 +1,10 @@
 // The few choices people make before recording: where the script sits, how big the text is,
-// how many lines the top band holds, and the speed. Moving a slider shows a see-through preview,
+// and the speed. The top band fits its lines to the text size by itself. Moving a slider shows a see-through preview,
 // so you can judge the size and the screen area while the settings stay visible underneath.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Slider } from './ui.jsx';
-import { fontCss, topBandHeight } from '../modules/prompter/look.js';
+import { MIN_LINES, fontCss, topBandHeight } from '../modules/prompter/look.js';
 import { WPM_MAX, WPM_MIN } from '../modules/scripts/text.js';
 
 const SAMPLE = 'Good morning, everyone. Thank you for being here today. Look into the lens and speak at your own pace. The words follow you, line by line, until the very end.';
@@ -28,7 +28,7 @@ export function LayoutChoice({ look, set }) {
       <legend className="mb-2 text-sm font-medium">Where the script shows</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {option('over', 'Over the video', 'Text floats on the camera picture.')}
-        {option('top', 'Top of the screen', `${Math.max(6, look.topLines)} lines on black, close to the camera.`)}
+        {option('top', 'Top of the screen', `${MIN_LINES} lines on black, close to the camera.`)}
       </div>
     </fieldset>
   );
@@ -75,17 +75,6 @@ export function TextSizeControl({ look, set }) {
   );
 }
 
-export function TopLinesControl({ look, set }) {
-  const [on, poke] = usePeek();
-  return (
-    <div onPointerDown={poke}>
-      <Slider label="Lines in the top area" value={Math.max(6, look.topLines)} min={6} max={9} format={(v) => `${v} lines`} onChange={(topLines) => { set({ topLines }); poke(); }} />
-      <p className="mt-1 text-sm text-mute">The black area holds this many lines; your video fills the rest of the screen below it.</p>
-      {on && <LivePreview look={look} kind="top" />}
-    </div>
-  );
-}
-
 const AREAS = [
   ['top', 'Top', 'Close to the camera'],
   ['middle', 'Middle', 'Centre of the screen'],
@@ -98,7 +87,7 @@ export function TextAreaControl({ look, set }) {
   return (
     <fieldset>
       <legend className="mb-2 text-sm font-medium">Where the text sits</legend>
-      <div role="radiogroup" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div role="radiogroup" className="grid grid-cols-2 gap-2">
         {AREAS.map(([id, title, text]) => {
           const on = (look.position || 'full') === id;
           return (
@@ -177,7 +166,7 @@ export function LivePreview({ look, kind }) {
           <div className="absolute inset-x-3 bottom-3 rounded-2xl border-2 border-dashed border-white/80" style={{ top: band + 12 }}>
             <span className="absolute left-3 top-3 rounded-full bg-black/60 px-3 py-1 text-sm font-semibold text-white">Your video</span>
           </div>
-          <span className="absolute right-3 rounded-full bg-cue px-3 py-1 text-xs font-bold text-black" style={{ top: Math.max(4, band - 30) }}>{Math.max(6, look.topLines)} lines</span>
+          <span className="absolute right-3 rounded-full bg-cue px-3 py-1 text-xs font-bold text-black" style={{ top: Math.max(4, band - 30) }}>{MIN_LINES} lines</span>
         </>
       ) : (
         <div className="absolute inset-x-0 top-[8%]">{text}</div>

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { Bold, FileX, Highlighter, Redo2, Save, Undo2, Video } from 'lucide-react';
 import { Button, Empty, Notice } from '../components/ui.jsx';
-import { LayoutChoice, SpeedControl, TextAreaControl, TextSizeControl, TopLinesControl } from '../components/QuickSetup.jsx';
+import { LayoutChoice, SpeedControl, TextAreaControl, TextSizeControl } from '../components/QuickSetup.jsx';
 import { useApp } from '../state/app.jsx';
 import Guide from '../components/Guide.jsx';
 import { extensions } from '../modules/scripts/editorKit.js';
@@ -173,7 +173,7 @@ function Workspace({ id, script, draft }) {
       <section id="editor-setup" className="mt-5 space-y-5 rounded-3xl border border-line bg-panel p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Before you record</h2>
         <LayoutChoice look={look} set={setLook} />
-        {look.layout === 'top' ? <TopLinesControl look={look} set={setLook} /> : <TextAreaControl look={look} set={setLook} />}
+        {look.layout !== 'top' && <TextAreaControl look={look} set={setLook} />}
         <TextSizeControl look={look} set={setLook} />
         <SpeedControl look={look} set={setLook} />
         <p className="text-sm text-mute">You choose Manual, Timed or AI Auto Sync when you press record. More options are in Settings.</p>

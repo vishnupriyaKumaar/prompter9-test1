@@ -2,11 +2,11 @@
 // the logo and the app icon. Every colour is checked for contrast, so any choice stays readable.
 import DOTS from '../components/logoDots.json';
 
-export const DEFAULT_BG = '#F6F4FC'; // light lavender: the app's own look
+export const DEFAULT_BG = '#E7FAF8'; // light aqua: the app's own look
 export const OLD_DARK_BG = '#07040F';
 
 export const PRESETS = [
-  ['#F6F4FC', 'Lavender'], ['#07040F', 'Night violet'], ['#050B1A', 'Midnight blue'], ['#03140C', 'Forest'], ['#141414', 'Charcoal'],
+  ['#E7FAF8', 'Aqua'], ['#F6F4FC', 'Lavender'], ['#07040F', 'Night violet'], ['#050B1A', 'Midnight blue'], ['#03140C', 'Forest'], ['#141414', 'Charcoal'],
   ['#1C0509', 'Maroon'], ['#021618', 'Deep teal'], ['#2A0F5C', 'Royal purple'], ['#3A1A00', 'Coffee'],
   ['#F6F1E7', 'Ivory'], ['#E7F0FF', 'Sky'], ['#FDE7EE', 'Rose'], ['#E4F6EC', 'Mint'],
 ];
@@ -70,11 +70,12 @@ const ORIGINAL = {
   logoA: '#3FD24E', logoB: '#E3E8F5', dotA: '#36C546', dotB: '#9AA3D6', dotC: '#7B5CFF', light: false,
 };
 
-// The light look the app opens with, tuned by hand.
+// The light look the app opens with, tuned by hand. `violet` is the main colour (buttons, icons,
+// sliders) and `lilac` its darker shade for small text. The same colour is --brand in index.css.
 const LIGHT = {
-  bg: '#F6F4FC', panel: '#FFFFFF', raised: '#F1EEFA', line: '#DCD5F0', ink: '#1A1430', mute: '#5E5779',
-  violet: '#6A3DF0', lilac: '#5634C9', blue: '#1D6ED0', cue: '#FFC21A', cuetext: '#8A5A00', onaccent: '#FFFFFF',
-  logoA: '#19A332', logoB: '#3A3354', dotA: '#19A332', dotB: '#8C85A8', dotC: '#6A3DF0', light: true,
+  bg: '#E7FAF8', panel: '#FFFFFF', raised: '#EAF6F4', line: '#CDE7E3', ink: '#1A1430', mute: '#5E5779',
+  violet: '#12A392', lilac: '#0B6B60', blue: '#1D6ED0', cue: '#FFC21A', cuetext: '#8A5A00', onaccent: '#FFFFFF',
+  logoA: '#19A332', logoB: '#3A3354', dotA: '#19A332', dotB: '#8C85A8', dotC: '#12A392', light: true,
 };
 
 export function makeTheme(input = DEFAULT_BG) {

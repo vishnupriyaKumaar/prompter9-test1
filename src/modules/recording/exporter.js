@@ -7,17 +7,23 @@ import { tokenize } from '../scripts/text.js';
 import { recordingType, timelineAt } from './recorder.js';
 
 export const QUALITIES = [
-  { id: 'original', label: 'Original' },
-  { id: '1080', label: '1080p', px: 1080, mbps: 8 },
-  { id: '720', label: '720p', px: 720, mbps: 4.5 },
   { id: '480', label: '480p', px: 480, mbps: 2 },
+  { id: '720', label: '720p', px: 720, mbps: 4.5 },
+  { id: '1080', label: '1080p', px: 1080, mbps: 8 },
+  { id: '1440', label: '1440p', px: 1440, mbps: 16 },
+  { id: '2160', label: '4K', px: 2160, mbps: 32 },
 ];
-
+/** The quality a video was recorded in, or the nearest one to it. */
+export const qualityOf = (rec) => {
+  const short = Math.min(rec.width, rec.height);
+  return QUALITIES.reduce((a, b) => (Math.abs(b.px - short) < Math.abs(a.px - short) ? b : a)).id;
+};
 export const canOverlay = (rec) => Boolean(rec?.timeline?.samples?.length && rec.scriptDoc);
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 
 export async function exportVideo({ blob, rec, overlay, watermark, quality, trim, signal, onProgress }) {
-  const q = QUALITIES.find((x) => x.id === quality) || QUALITIES[0];
+  // The quality it was recorded in: the video keeps its own size, untouched.
+  const q = quality === qualityOf(rec) ? {} : QUALITIES.find((x) => x.id === quality) || {};
   const start = trim?.start || 0;
   const end = trim?.end || rec.duration;
   const trimmed = start > 0.05 || end < rec.duration - 0.05;
@@ -89,11 +95,11 @@ async function exportFast({ blob, rec, q, start, end, trimmed, draw, signal, onP
   const inW = video.displayWidth;
   const inH = video.displayHeight;
   const short = Math.min(inW, inH);
-  const resize = q.px && q.px < short;
+  const resize = q.px && q.px !== short;
   const width = resize ? even((inW * q.px) / short) : even(inW);
   const height = resize ? even((inH * q.px) / short) : even(inH);
 
-  const mp4 = video.codec === 'avc' || (await mb.canEncodeVideo('avc', { width, height }));
+  const mp4 = (video.codec === 'avc' && !draw && !resize) || (await mb.canEncodeVideo('avc', { width, height }));
   if (mp4 && !(await mb.canEncodeAudio('aac'))) {
     const { registerAacEncoder } = await import('@mediabunny/aac-encoder');
     registerAacEncoder();
@@ -179,7 +185,7 @@ async function exportRealtime({ blob, q, start, end, draw, signal, onProgress })
       await once(v, 'seeked');
     }
     const short = Math.min(v.videoWidth, v.videoHeight);
-    const k = q.px && q.px < short ? q.px / short : 1;
+    const k = q.px ? q.px / short : 1;
     const canvas = document.createElement('canvas');
     canvas.width = even(v.videoWidth * k);
     canvas.height = even(v.videoHeight * k);

@@ -7,6 +7,7 @@ const REGIONS = { full: [0, 1], top: [0, 0.46], middle: [0.27, 0.73], bottom: [0
 /** Lines ahead of the one being read that are always in view, whatever the position or direction. */
 export const LINES_AHEAD = 5;
 const SPOKEN = '#6DB9FF';
+const SPRING = 5; // how quickly AI Auto Sync flows to the words you said; smaller is softer
 const lightCache = new Map();
 function isLight(hex) {
   let v = lightCache.get(hex);
@@ -25,6 +26,13 @@ export function regionOf(look, fullHeight, clear = 0) {
   const top = a * h;
   const height = (b - a) * h;
   return { top, height, readY: top + height * (look.readLine / 100) };
+}
+
+/** Where the fifth line after line `i` sits; past the end of the script, where it would sit. */
+function lineAhead({ lines, lineHeight }, i) {
+  const last = lines.length - 1;
+  const k = i + LINES_AHEAD;
+  return k <= last ? lines[k].y : lines[last].y + (k - last) * lineHeight;
 }
 
 /** Keeps a layout for each size and look it has drawn, and rebuilds only when those change. */
@@ -50,15 +58,19 @@ export class PrompterRenderer {
     return this.layout;
   }
 
+  /** The most room the next five lines ever need in this script, paragraph gaps included. */
+  #roomAhead(layout) {
+    if (layout.roomAhead === undefined) {
+      layout.roomAhead = layout.lines.reduce((most, line, i) => Math.max(most, lineAhead(layout, i) - line.y), 0) + layout.lineHeight * 1.1;
+    }
+    return layout.roomAhead;
+  }
+
   /**
-   * @param pos     reading position as a fractional word index
-   * @param spoken  in voice mode, the number of words already heard (else -1)
-   * @param scale   font scale: output pixels per on-screen CSS pixel
-   */
-  /**
-   * AI Auto Sync moves line by line: the line being read stays still until every word in it has
-   * been recognised, then the text glides up to the next line (in about a fifth of a second).
-   * Timed and manual scrolling stay smooth.
+   * How far the script has moved, in pixels. Timed and manual scrolling follow the position
+   * directly. In AI Auto Sync recognised words arrive in bursts, so the text flows towards them
+   * on a soft spring: it speeds up and slows down gently, with no stops and jumps between lines.
+   * It never moves past the line that is being read.
    */
   #scrollFor(layout, look, pos, spoken, time) {
     if (look.mode !== 'voice' || spoken < 0) {
@@ -68,20 +80,31 @@ export class PrompterRenderer {
     const { lines } = layout;
     let cur = 0;
     for (let i = 0; i < lines.length && lines[i].start <= spoken; i++) cur = i;
-    const target = lines[cur].y;
+    const line = lines[cur];
+    const next = cur + 1 < lines.length ? lines[cur + 1].y : layout.height;
+    const read = (clamp(pos, line.start, line.end) - line.start) / Math.max(1, line.end - line.start);
+    const target = line.y + (next - line.y) * read;
     const now = time ?? performance.now() / 1000;
     const h = this.held;
     if (!h || h.layout !== layout || Math.abs(target - h.y) > layout.lineHeight * 8 || now < h.t) {
-      this.held = { layout, y: target, t: now }; // first frame, a new layout or a big jump: go straight there
+      this.held = { layout, y: target, v: 0, t: now }; // first frame, a new layout or a big jump: go straight there
       return target;
     }
     const dt = Math.min(0.25, now - h.t);
-    h.y += (target - h.y) * (1 - Math.exp(-dt * 16));
-    if (Math.abs(target - h.y) < 0.5) h.y = target;
+    const gap = h.y - target;
+    const push = (h.v + SPRING * gap) * dt;
+    const ease = Math.exp(-SPRING * dt);
+    h.v = (h.v - SPRING * push) * ease;
+    h.y = target + (gap + push) * ease;
     h.t = now;
     return h.y;
   }
 
+  /**
+   * @param pos     reading position as a fractional word index
+   * @param spoken  in voice mode, the number of words already heard (else -1)
+   * @param scale   font scale: output pixels per on-screen CSS pixel
+   */
   draw(ctx, w, h, { look, pos, spoken = -1, scale = 1, guide = true, visible = true, clear = 0, time }) {
     if (!visible || !this.tokens.words.length) return;
     // A short screen with very large text: the text gets just small enough for the line being
@@ -99,10 +122,11 @@ export class PrompterRenderer {
     const scroll = this.#scrollFor(layout, look, pos, spoken, time);
     let cur = 0;
     for (let i = 0; i < lines.length && lines[i].y <= scroll + 0.01; i++) cur = i;
-    const far = lines[Math.min(lines.length - 1, cur + LINES_AHEAD)];
-    const behind = scroll - lines[cur].y + lineHeight * 0.1; // the line being read slides on as it is read
-    const ahead = far.y - scroll + lineHeight * 1.1; // to the middle of the fifth line ahead, plus its fade
-    const need = behind + ahead + lineHeight * 0.1;
+    // Fixed amounts of room, the same for the whole script, so the text never stops and jumps:
+    // above, for the line being read to slide away; below, for the next five lines.
+    const above = lineHeight * 1.1 + fontPx * look.paraSpacing;
+    const most = this.#roomAhead(layout);
+    const need = above + most;
     let areaTop = area.top;
     let bottom = area.top + area.height;
     if (bottom - areaTop < need) {
@@ -140,9 +164,13 @@ export class PrompterRenderer {
     const sign = look.direction === 'down' ? -1 : 1;
     const fade = Math.min(lineHeight * 0.6, region.height * 0.1);
     // Scrolling up, the next lines are below the reading line; scrolling down, they are above it.
+    // On a very short screen `most` may not fit: then just enough for the lines now in view.
+    const part = cur + 1 < lines.length ? clamp((scroll - lines[cur].y) / (lines[cur + 1].y - lines[cur].y), 0, 1) : 0;
+    const now = lineAhead(layout, cur) * (1 - part) + lineAhead(layout, cur + 1) * part - scroll + lineHeight * 1.1;
+    const below = Math.min(most, Math.max(region.height - above, now));
     const readY = sign > 0
-      ? clamp(region.readY, region.top + behind + lineHeight * 0.6 - lineHeight / 2, Math.max(region.top + behind, bottom - ahead))
-      : clamp(region.readY, Math.min(bottom - behind, region.top + ahead), bottom - behind - lineHeight * 0.1);
+      ? Math.max(region.top + lineHeight * 1.1, Math.min(Math.max(region.readY, region.top + above), bottom - below))
+      : Math.min(bottom - lineHeight * 1.1, Math.max(Math.min(region.readY, bottom - above), region.top + below));
 
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
@@ -184,7 +212,7 @@ export class PrompterRenderer {
           const pad = fontPx * 0.06;
           const before = i > line.start && words[i - 1].mark ? 0 : pad;
           const after = i + 1 < line.end && words[i + 1].mark ? layout.space : pad;
-          ctx.fillStyle = 'rgba(123,77,255,0.75)';
+          ctx.fillStyle = 'rgba(18,163,146,0.75)';
           ctx.fillRect(x - before, y - fontPx * 0.58, before + ww + after, fontPx * 1.16);
         } else {
           ctx.strokeText(word.text, x, y);

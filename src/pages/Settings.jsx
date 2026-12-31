@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AudioLines, Camera, Cpu, Gauge, HardDrive, Keyboard, Lightbulb, LogOut, Palette, RefreshCw, Sparkles, Type, UserRound } from 'lucide-react';
 import { whisperReady } from '../modules/recording/whisper.js';
 import { Button, Choice, Drop, Notice, Progress, Select, Slider, Swatches, Toggle, when } from '../components/ui.jsx';
-import { LayoutChoice, SpeedControl, TextAreaControl, TextSizeControl, TopLinesControl } from '../components/QuickSetup.jsx';
+import { LayoutChoice, SpeedControl, TextAreaControl, TextSizeControl } from '../components/QuickSetup.jsx';
 import { useApp, useData } from '../state/app.jsx';
 import { signOut } from '../modules/storage/firebase.js';
 import { signOutCloud } from '../modules/storage/cloud.js';
@@ -54,7 +54,7 @@ export default function Settings() {
       <div className="mt-6 space-y-3">
         <Drop icon={Type} title="Script on screen" hint="Where it sits, text size, colours" open>
           <LayoutChoice look={look} set={set} />
-          {top ? <TopLinesControl look={look} set={set} /> : <TextAreaControl look={look} set={set} />}
+          {!top && <TextAreaControl look={look} set={set} />}
           <TextSizeControl look={look} set={set} />
           <Select label="Font" value={look.fontFamily} onChange={(fontFamily) => set({ fontFamily })}>
             {FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}

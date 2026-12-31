@@ -9,7 +9,7 @@ import { deleteRecording, getRecording, getVideo, listRecordings, updateRecordin
 import { formatBytes, storageMessage } from '../modules/storage/db.js';
 import { cloudMessage } from '../modules/storage/firebase.js';
 import { cloudVideoUrl, downloadVideo, uploadVideo } from '../modules/storage/sync.js';
-import { QUALITIES, canOverlay, exportVideo, overlayPainter, safeName, saveToDevice } from '../modules/recording/exporter.js';
+import { QUALITIES, canOverlay, exportVideo, overlayPainter, qualityOf, safeName, saveToDevice } from '../modules/recording/exporter.js';
 import { canShareVideo } from '../modules/device.js';
 import FeedbackPopup from '../components/FeedbackPopup.jsx';
 import { summary } from '../modules/recording/feedback.js';
@@ -27,7 +27,7 @@ export default function Preview() {
   const [source, setSource] = useState(null); // { url, blob? }
   const [version, setVersion] = useState('clean');
   const [mark, setMark] = useState('without'); // the Prompter9 mark is the user's choice
-  const [quality, setQuality] = useState('original');
+  const [quality, setQuality] = useState(null); // null: the quality it was recorded in
   const [job, setJob] = useState(null); // { progress, abort }
   const [upload, setUpload] = useState(null);
   const [ready, setReady] = useState(null); // a finished file waiting for the share sheet
@@ -132,7 +132,7 @@ export default function Preview() {
     setJob({ progress: 0, abort });
     try {
       const blob = source.blob || (await downloadVideo(rec));
-      const out = await exportVideo({ blob, rec, overlay: version === 'overlay', watermark: marked, quality, trim, signal: abort.signal, onProgress: (p) => setJob((j) => j && { ...j, progress: p }) });
+      const out = await exportVideo({ blob, rec, overlay: version === 'overlay', watermark: marked, quality: quality || qualityOf(rec), trim, signal: abort.signal, onProgress: (p) => setJob((j) => j && { ...j, progress: p }) });
       const name = `${safeName(rec.name)}${version === 'overlay' ? ' with script' : ''}${marked ? ' Prompter9' : ''}.${out.ext}`;
       const file = new File([out.blob], name, { type: out.blob.type });
       if (canShareVideo(file)) {
@@ -165,7 +165,6 @@ export default function Preview() {
     navigate('/videos', { replace: true });
     toast('Recording deleted');
   };
-  const short = Math.min(rec.width, rec.height);
   const hasFeedback = Boolean(summary(rec));
   const overlayReady = canOverlay(rec);
 
@@ -207,7 +206,7 @@ export default function Preview() {
                   : 'A clean video, ready to post.'}
               </p>
             </div>
-            <Choice label="Quality" value={quality} options={QUALITIES.filter((q) => !q.px || q.px < short).map((q) => [q.id, q.label])} onChange={setQuality} disabled={Boolean(job)} />
+            <Choice label="Quality" value={quality || qualityOf(rec)} options={QUALITIES.map((q) => [q.id, q.label])} onChange={setQuality} disabled={Boolean(job)} />
             {job ? (
               <div className="space-y-3">
                 <Progress value={job.progress} label="Making the video" />

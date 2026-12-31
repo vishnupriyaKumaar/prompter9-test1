@@ -22,16 +22,15 @@ export const DEFAULT_LOOK = {
   highlightColor: '#FFD32A',
   mirror: false,
   layout: 'over', // 'over': the script over the video; 'top': a black band at the top, video below it
-  topLines: 6, // lines shown in the top band: the line being read and at least five more
   autoColor: true, // keep the text a different colour from the clothes behind it
 };
 
-/** Height of the black band in 'top' layout, in CSS pixels: the chosen number of lines plus breathing room. */
+/** Height of the black band in 'top' layout, in CSS pixels: six lines at the chosen text size plus breathing room. */
 export const MIN_LINES = 6; // the line being read and the next five
 export function topBandHeight(look, viewportHeight = 800) {
   const line = look.fontSize * look.lineSpacing;
   // Room for the line being read to slide on, two paragraph breaks, and a clear last line.
-  const h = (Math.max(MIN_LINES, look.topLines) + 1.4) * line + 2 * look.fontSize * look.paraSpacing + look.fontSize * 0.9;
+  const h = (MIN_LINES + 1.4) * line + 2 * look.fontSize * look.paraSpacing + look.fontSize * 0.9;
   return Math.round(Math.min(h, viewportHeight * 0.62));
 }
 

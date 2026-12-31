@@ -6,7 +6,7 @@ import {
 import { Button, Choice, Drop, Select, Swatches, Toggle } from '../components/ui.jsx';
 import PrompterCanvas from '../components/PrompterCanvas.jsx';
 import DarkZone from '../components/DarkZone.jsx';
-import { LayoutChoice, SpeedControl, TextAreaControl, TextSizeControl, TopLinesControl } from '../components/QuickSetup.jsx';
+import { LayoutChoice, SpeedControl, TextAreaControl, TextSizeControl } from '../components/QuickSetup.jsx';
 import { TEXT_COLORS, bandLook, topBandHeight } from '../modules/prompter/look.js';
 import { themeVars } from '../modules/theme.js';
 import Guide from '../components/Guide.jsx';
@@ -27,7 +27,7 @@ import { openDual } from '../modules/camera/dual.js';
 import { nativeDual, recordDualNative } from '../modules/camera/native.js';
 import { TakeRecorder } from '../modules/recording/recorder.js';
 import { saveToDevice } from '../modules/recording/exporter.js';
-import { formatTime, textToDoc, tokenize } from '../modules/scripts/text.js';
+import { SAMPLE_SCRIPT, formatTime, textToDoc, tokenize } from '../modules/scripts/text.js';
 
 const STEP = 10; // words per minute per tap of - or +
 
@@ -74,6 +74,7 @@ function Studio({ script }) {
   const [voice, setVoice] = useState('off');
   const [warning, setWarning] = useState('');
   const [choosing, setChoosing] = useState(false); // the Manual / Timed / AI Auto Sync question
+  const [trying, setTrying] = useState(false); // "Try a script": a sample script scrolls over the live camera, nothing is recorded
   const [calib, setCalib] = useState(null); // { step } while working, then the result
   const [colours, setColours] = useState(null); // text colours picked to stand out from your clothes
   const [viewH, setViewH] = useState(() => window.innerHeight);
@@ -89,7 +90,7 @@ function Studio({ script }) {
     if (top) return bandLook(look, band);
     return look.autoColor && colours ? { ...look, color: colours.color, highlightColor: colours.highlight } : look;
   }, [look, top, band, colours]);
-  const tokens = useMemo(() => tokenize(script?.doc || textToDoc('')), [script]);
+  const tokens = useMemo(() => tokenize(script?.doc || textToDoc(trying ? SAMPLE_SCRIPT : '')), [script, trying]);
   const total = tokens.words.length;
   const lang = useMemo(() => listenLanguage(tokens.words, settings.voice.lang), [tokens, settings.voice.lang]);
   const engine = useMemo(() => new PrompterEngine({ total }), [total]);
@@ -155,7 +156,7 @@ function Studio({ script }) {
   const countdown = useRef(null);
   const lastLoud = useRef(0); // when the microphone last heard a voice
   const alive = useRef(true);
-  const live = useLatest({ phase, look: shown, visible, usesVoice, stream, dual });
+  const live = useLatest({ phase, look: shown, visible, usesVoice, stream, dual, trying });
   const [sideways, setSideways] = useState(false); // a phone held on its side
   useEffect(() => {
     const q = matchMedia('(max-height: 500px) and (orientation: landscape)');
@@ -366,7 +367,7 @@ function Studio({ script }) {
   }, [engine]);
   const restartScript = useCallback(() => {
     jumpTo(0);
-    if (live.current.phase === 'recording') playScript(0);
+    if (live.current.phase === 'recording' || live.current.trying) playScript(0);
   }, [jumpTo, playScript, live]);
   const changeSpeed = useCallback((d) => setLook({ wpm: engine.setWpm(live.current.look.wpm + d) }), [engine, setLook, live]);
   const jumpSentence = (d) => {
@@ -375,6 +376,31 @@ function Studio({ script }) {
     const now = words[Math.min(words.length - 1, Math.floor(engine.pos))].sentence;
     jumpTo(sentences[Math.min(sentences.length - 1, Math.max(0, now + d))].start);
   };
+
+  /* Try a script: the sample script moves over the live camera exactly as it does in a real take */
+  const startTrying = () => {
+    setPanel(null);
+    setVisible(true);
+    if (look.mode === 'voice' && noEars) setLook({ mode: 'timed' });
+    setTrying(true);
+  };
+  const stopTrying = () => {
+    pauseScript();
+    setPanel(null);
+    setTrying(false);
+  };
+  const tryMode = (mode) => {
+    if (mode === 'voice' && noEars) return toast(NO_EARS, { tone: 'error' });
+    setLook({ mode });
+    engine.setMode(mode);
+    if (mode === 'manual') pauseScript();
+    else playScript(0);
+    return undefined;
+  };
+  // Runs once the sample script is on screen (it brings its own engine).
+  useEffect(() => {
+    if (trying && engine.mode !== 'manual') playScript(1);
+  }, [trying, engine, playScript]);
 
   /* Recording */
   const begin = async () => {
@@ -418,7 +444,7 @@ function Studio({ script }) {
 
   /** The record button: first ask how the text should move (unless that is switched off in Settings). */
   const askThenStart = () => {
-    if (live.current.phase !== 'ready') return;
+    if (live.current.phase !== 'ready' || live.current.trying) return;
     setPanel(null);
     if (settings.askMode !== false && total) setChoosing(true);
     else if (live.current.look.mode === 'voice' && noEars) {
@@ -570,12 +596,12 @@ function Studio({ script }) {
   /* Voice */
   const commandsOn = settings.voice.commands && ownEars && wordsOnline === false;
   // Listening starts with the countdown, so the first words of the take are not lost.
-  const listening = Boolean(stream) && !checking && (commandsOn || (usesVoice && !noEars && (recording || phase === 'countdown')));
+  const listening = Boolean(stream) && !checking && (commandsOn || (usesVoice && !noEars && (recording || phase === 'countdown' || trying)));
   const actions = useLatest({
-    'start-recording': () => phase === 'ready' && start(),
+    'start-recording': () => phase === 'ready' && !trying && start(),
     'stop-recording': () => recording && stopTake(),
-    'pause-script': () => recording && pauseScript(),
-    'resume-script': () => phase === 'recording' && playScript(0),
+    'pause-script': () => (recording || trying) && pauseScript(),
+    'resume-script': () => (phase === 'recording' || trying) && playScript(0),
     'restart-script': restartScript,
     'speed-up': () => changeSpeed(STEP * 2),
     'slow-down': () => changeSpeed(-STEP * 2),
@@ -596,7 +622,7 @@ function Studio({ script }) {
       },
       onText: (text, { isFinal, latest, lag }) => {
         // Deepgram says how long ago each word was said; the browser's engine does not, so allow its typical delay.
-        if (live.current.usesVoice && live.current.phase === 'recording' && engine.playing) follower.feed(text, performance.now() / 1000, lag ?? 0.45);
+        if (live.current.usesVoice && (live.current.phase === 'recording' || live.current.trying) && engine.playing) follower.feed(text, performance.now() / 1000, lag ?? 0.45);
         if (!commandsOn || !isFinal) return;
         const at = Math.floor(engine.pos);
         const command = matchCommand(latest, tokens.words.slice(Math.max(0, at - 15), at + 30).map((w) => w.text).join(' '));
@@ -621,7 +647,7 @@ function Studio({ script }) {
         results = l.results || 0; // words came back: the engine hears
         misses = 0;
       }
-      if (!(now.usesVoice && now.phase === 'recording' && engine.playing) || l.quietFor < 4) return;
+      if (!(now.usesVoice && (now.phase === 'recording' || now.trying) && engine.playing) || l.quietFor < 4) return;
       const speaking = !audioOn() || performance.now() - lastLoud.current < 2500;
       if (!speaking) return; // a pause in the reading, not a deaf engine
       misses++;
@@ -756,7 +782,7 @@ function Studio({ script }) {
     if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
     const manual = engine.mode === 'manual';
     const act = {
-      ' ': () => (phase === 'ready' ? askThenStart() : phase === 'countdown' ? cancelCountdown() : phase === 'recording' && !manual && (engine.playing ? pauseScript() : playScript(0))),
+      ' ': () => (trying ? !manual && (engine.playing ? pauseScript() : playScript(0)) : phase === 'ready' ? askThenStart() : phase === 'countdown' ? cancelCountdown() : phase === 'recording' && !manual && (engine.playing ? pauseScript() : playScript(0))),
       r: () => (phase === 'ready' ? askThenStart() : recording && stopTake()),
       p: () => (phase === 'recording' ? pauseTake() : phase === 'paused' && resumeTake()),
       h: () => setVisible((v) => !v),
@@ -767,7 +793,7 @@ function Studio({ script }) {
       ArrowLeft: () => jumpSentence(-1),
       ArrowRight: () => jumpSentence(1),
       Home: restartScript,
-      Escape: () => (binning ? keepGoing() : choosing ? setChoosing(false) : panel ? setPanel(null) : phase === 'countdown' && cancelCountdown()),
+      Escape: () => (binning ? keepGoing() : choosing ? setChoosing(false) : panel ? setPanel(null) : trying ? stopTrying() : phase === 'countdown' && cancelCountdown()),
     }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!act || (e.key === ' ' && e.target.tagName === 'BUTTON')) return;
     e.preventDefault();
@@ -796,7 +822,7 @@ function Studio({ script }) {
       <div ref={stage} className="absolute inset-x-0 bottom-0" style={{ top: top ? `calc(${band}px + env(safe-area-inset-top))` : 0 }}>
         <video ref={video} muted playsInline autoPlay className={`size-full ${cam.fill ? 'object-cover' : 'object-contain'} ${mirrored ? '-scale-x-100' : ''}`} />
         {/* Over the video. Also runs without a script, because it drives the recording clock. */}
-        {!top && <PrompterCanvas tokens={tokens} look={shown} frame={frame} onScrub={total ? scrub : undefined} clear={sideways ? 84 : 150} label={total ? 'Your script over the camera' : ''} className="!absolute inset-0" />}
+        {!top && <PrompterCanvas tokens={tokens} look={shown} frame={frame} onScrub={total ? scrub : undefined} clear={trying ? (sideways ? 130 : 215) : sideways ? 84 : 150} label={total ? 'Your script over the camera' : ''} className="!absolute inset-0" />}
       </div>
 
       {warning && <div className="absolute inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-10 mx-auto max-w-md rounded-2xl bg-black/80 px-4 py-3 text-sm" role="alert">{warning}</div>}
@@ -826,20 +852,20 @@ function Studio({ script }) {
       )}
       {opening && !stream && <p className="absolute inset-0 grid place-items-center p-8 text-center text-white/80" role="status">Starting the camera. If the browser asks, allow the camera and microphone.</p>}
       {stream && !total && phase === 'ready' && panel !== 'scripts' && !choosing && (
-        <div className="absolute inset-0 grid place-items-center p-6">
+        <div className="absolute inset-0 z-[2] grid place-items-center p-6">
           <div className="max-w-sm rounded-3xl bg-black/70 p-6 text-center backdrop-blur">
             <p className="text-lg font-semibold">{script ? 'This script is empty' : 'Which script will you read?'}</p>
             <p className="mt-1 text-white/70">You can also record without one.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <Button kind="record" icon={ScrollText} onClick={() => (script ? navigate(`/editor/${script.id}`) : setPanel('scripts'))}>{script ? 'Write the script' : 'Choose a script'}</Button>
-              {!script && <Button className={glass} to="/write">Add a new one</Button>}
+              {!script && <Button icon={Play} className={glass} onClick={startTrying}>Try a script</Button>}
             </div>
           </div>
         </div>
       )}
 
       {/* Auto calibration result */}
-      {calib && !recording && !busy && (
+      {calib && !recording && !busy && !trying && (
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] z-10 flex justify-center px-4 short:bottom-24">
           <div className="rise-in max-w-sm rounded-2xl bg-black/70 px-4 py-3 text-sm backdrop-blur-md" role="status">
             {calib.step ? (
@@ -881,6 +907,34 @@ function Studio({ script }) {
             <Button size="sm" icon={Trash2} className={glass} aria-label="Retake or delete this take" title="Retake or delete" onClick={askBin} />
           </div>
         )}
+        {trying && (
+          <div className="mx-auto mb-3 max-w-2xl">
+            <p className="mb-2 text-center text-sm font-medium text-white" role="status">
+              {{ manual: 'Drag the text up or down to move it.', timed: 'The text moves by itself. Change the speed to suit you.', voice: 'Read the words aloud. The text follows your voice.' }[look.mode]} <span className="text-cue">Nothing is recorded.</span>
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <div role="radiogroup" aria-label="How should the text move?" className="flex rounded-full bg-black/60 p-1 backdrop-blur-md">
+                {[['manual', 'Manual'], ['timed', 'Timed'], ['voice', 'AI Auto Sync']].map(([id, name]) => (
+                  <button
+                    key={id} type="button" role="radio" aria-checked={look.mode === id} onClick={() => tryMode(id)}
+                    className={`h-8 rounded-full px-3 text-sm font-semibold transition-colors ${look.mode === id ? 'bg-cue text-black' : 'text-white hover:bg-white/15'}`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              {look.mode === 'timed' && (
+                <span className="flex items-center gap-1.5">
+                  <Button size="sm" icon={Minus} className={glass} aria-label="Slower" onClick={() => changeSpeed(-STEP)} />
+                  <span className="num rounded-full bg-black/55 px-2.5 py-1.5 text-sm font-semibold">{look.wpm} wpm</span>
+                  <Button size="sm" icon={Plus} className={glass} aria-label="Faster" onClick={() => changeSpeed(STEP)} />
+                </span>
+              )}
+              <Button size="sm" icon={RotateCcw} className={glass} aria-label="Back to the start of the script" onClick={restartScript} />
+              <Button size="sm" kind="record" icon={ScrollText} onClick={() => { stopTrying(); setPanel('scripts'); }}>Choose a script</Button>
+            </div>
+          </div>
+        )}
         {!busy && (
           <div className="mx-auto grid max-w-md grid-cols-[1fr_auto_1fr] items-center gap-3">
             <div className="flex justify-start gap-2">
@@ -888,17 +942,24 @@ function Studio({ script }) {
                 <Button icon={phase === 'paused' ? Play : Pause} className={glass} onClick={phase === 'paused' ? resumeTake : pauseTake} aria-label={phase === 'paused' ? 'Resume recording' : 'Pause recording'} />
               ) : (
                 <>
-                  <Button icon={ArrowLeft} className={glass} aria-label="Leave the camera" onClick={() => navigate(script ? `/editor/${script.id}` : '/')} />
+                  <Button icon={ArrowLeft} className={glass} aria-label={trying ? 'Stop trying' : 'Leave the camera'} onClick={() => (trying ? stopTrying() : navigate(script ? `/editor/${script.id}` : '/'))} />
                   <Button id="studio-more" icon={EllipsisVertical} className={glass} aria-label="Recording settings" aria-expanded={panel === 'more'} onClick={() => setPanel(panel === 'more' ? null : 'more')} />
                 </>
               )}
             </div>
-            <button
+            {trying ? (
+              <button
+                type="button" disabled={look.mode === 'manual'} aria-label={scrolling ? 'Hold the text' : 'Move the text'} onClick={() => (scrolling ? pauseScript() : playScript(0))}
+                className="grid size-[78px] place-items-center rounded-full border-4 border-white bg-black/45 text-white transition-opacity disabled:opacity-40 short:size-16"
+              >
+                {scrolling ? <Pause size={30} aria-hidden /> : <Play size={30} aria-hidden />}
+              </button>
+            ) : <button
               id="studio-record" type="button" onClick={() => (recording ? stopTake() : askThenStart())} disabled={(!stream && !cameraError) || opening} aria-label={recording ? 'Stop recording' : 'Start recording'}
               className="grid size-[78px] place-items-center rounded-full border-4 border-white bg-black/25 transition-opacity disabled:opacity-40 short:size-16"
             >
               <span className={`bg-live transition-all duration-200 ${recording ? 'size-7 rounded-md' : 'size-[60px] rounded-full short:size-12'}`} />
-            </button>
+            </button>}
             <div className="flex justify-end gap-2">
               <Button icon={visible ? EyeOff : Eye} className={glass} aria-label={visible ? 'Hide the script' : 'Show the script'} disabled={!total} onClick={() => setVisible(!visible)} />
               {!recording && <Button icon={SwitchCamera} className={glass} aria-label={dual ? 'Swap pictures' : 'Switch camera'} disabled={!stream || opening || devices.cameras.length < 2} onClick={switchCamera} />}
@@ -951,7 +1012,7 @@ function Studio({ script }) {
               </Drop>
               <Drop title="Script on screen" open>
                 <LayoutChoice look={look} set={setLook} />
-                {top ? <TopLinesControl look={look} set={setLook} /> : <TextAreaControl look={look} set={setLook} />}
+                {!top && <TextAreaControl look={look} set={setLook} />}
                 <TextSizeControl look={look} set={setLook} />
                 <SpeedControl look={look} set={setLook} />
                 {!top && <Toggle label="Match text colour to my clothes" hint="If you wear yellow, the words won’t be yellow. The colour changes by itself." checked={look.autoColor} onChange={(autoColor) => setLook({ autoColor })} />}
@@ -986,7 +1047,7 @@ function Studio({ script }) {
           )}
         </Sheet>
       )}
-      {phase === 'ready' && stream && !panel && !choosing && !calib?.step && <Guide page="studio" />}
+      {phase === 'ready' && stream && !panel && !choosing && !trying && !calib?.step && <Guide page="studio" />}
       <span className="sr-only" role="status">{phase === 'recording' ? `Recording. ${{ manual: 'Manual', timed: 'Timed', voice: 'AI Auto Sync' }[engine.mode]} scrolling.` : ''}</span>
     </DarkZone>
   );
